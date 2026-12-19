@@ -1,0 +1,42 @@
+name: Update versions
+
+on:
+  schedule:
+    - cron: "0 11 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Fetch latest versions
+        uses: nick-fields/retry@v4
+        with:
+          max_attempts: 5
+          timeout_minutes: 10
+          command: |
+            set -uo pipefail
+            # Stable releases only (Emby publishes betas as prereleases)
+            EMBY=$(curl -sf https://api.github.com/repos/MediaBrowser/Emby.Releases/releases \
+              | jq -r '.[] | select(.prerelease==false) | .tag_name' \
+              | sort -V | tail -1)
+
+            : ${EMBY:?}
+
+            yq -i ".emby = \"$EMBY\"" versions.yaml
+            git diff versions.yaml
+
+      - name: Create Pull Request
+        uses: peter-evans/create-pull-request@v8
+        with:
+          branch: update-versions
+          delete-branch: true
+          title: Update Emby
+          commit-message: Update Emby
